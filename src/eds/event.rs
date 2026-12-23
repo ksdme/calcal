@@ -12,6 +12,9 @@ pub struct Event {
 
     pub starts: Option<chrono::DateTime<rrule::Tz>>,
     pub ends: Option<chrono::DateTime<rrule::Tz>>,
+
+    pub all_day: bool,
+    pub recurring: bool,
 }
 
 impl From<&icalendar::ICalendarComponent> for Event {
@@ -31,6 +34,12 @@ impl From<&icalendar::ICalendarComponent> for Event {
                 Some(Ok(dtends)) => Some(dtends),
                 _ => None,
             },
+
+            all_day: component
+                .property(&icalendar::ICalendarProperty::Dtstart)
+                .and_then(|property| property.values.first()?.as_partial_date_time())
+                .is_some_and(|dt| dt.hour.is_none()),
+            recurring: false,
         }
     }
 }
@@ -59,6 +68,9 @@ impl Event {
 
                 starts: Some(starts),
                 ends: duration.map(|duration| starts + duration),
+
+                all_day: root.all_day,
+                recurring: true,
             })
             .collect()
     }

@@ -3,6 +3,7 @@ use calcard::icalendar;
 use clap::Parser;
 
 mod eds;
+mod ical;
 mod utils;
 
 #[derive(Debug, clap::Parser)]
@@ -41,6 +42,21 @@ enum Command {
         /// The calendars to exclude from the results.
         #[arg(short, long)]
         exclude_calendars: Option<Vec<String>>,
+    },
+
+    /// Exports all the events today as an iCalendar (.ics) file.
+    Export {
+        /// The calendars to include in the results. Defaults to all calendars.
+        #[arg(short, long)]
+        calendars: Option<Vec<String>>,
+
+        /// The calendars to exclude from the results.
+        #[arg(short, long)]
+        exclude_calendars: Option<Vec<String>>,
+
+        /// The file to write to. Defaults to the standard output.
+        #[arg(short, long)]
+        output: Option<std::path::PathBuf>,
     },
 
     /// Emits calendar information in a Waybar compatible JSON schema.
@@ -97,6 +113,23 @@ async fn main() -> anyhow::Result<()> {
                     .await
                     .context("Could not generate full calendar")?,
             )
+        }
+
+        Command::Export {
+            calendars,
+            exclude_calendars,
+            output,
+        } => {
+            let events = today_events(&conn, calendars, exclude_calendars)
+                .await
+                .context("Could not fetch events to export")?;
+            let content = ical::to_ical(&events);
+
+            match output {
+                Some(path) => std::fs::write(&path, content)
+                    .with_context(|| format!("Could not write to {}", path.display()))?,
+                None => print!("{content}"),
+            }
         }
 
         Command::Waybar {
@@ -260,20 +293,7 @@ async fn today(
     include_calendars: Option<Vec<String>>,
     exclude_calendars: Option<Vec<String>>,
 ) -> anyhow::Result<String> {
-    let near_events = near_events(conn, include_calendars, exclude_calendars).await?;
-
-    // Filter for today.
-    let today = chrono::Local::now().date_naive();
-    let today_events = near_events
-        .into_iter()
-        .filter(|e| {
-            if let Some(starts) = e.starts {
-                starts.with_timezone(&chrono::Local).date_naive() == today
-            } else {
-                false
-            }
-        })
-        .collect::<Vec<eds::event::Event>>();
+    let today_events = today_events(conn, include_calendars, exclude_calendars).await?;
 
     if today_events.len() == 0 {
         return Ok("No Events Today".to_owned());
@@ -304,6 +324,27 @@ async fn today(
         .join("\n");
 
     Ok(format!("Today\n{}", lines))
+}
+
+// Returns a list of all the events that start today.
+async fn today_events(
+    conn: &zbus::Connection,
+    include_calendars: Option<Vec<String>>,
+    exclude_calendars: Option<Vec<String>>,
+) -> anyhow::Result<Vec<eds::event::Event>> {
+    let near_events = near_events(conn, include_calendars, exclude_calendars).await?;
+
+    let today = chrono::Local::now().date_naive();
+    Ok(near_events
+        .into_iter()
+        .filter(|e| {
+            if let Some(starts) = e.starts {
+                starts.with_timezone(&chrono::Local).date_naive() == today
+            } else {
+                false
+            }
+        })
+        .collect())
 }
 
 // Returns a list of near events.

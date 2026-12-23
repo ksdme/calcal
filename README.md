@@ -18,6 +18,7 @@ meetings in my [Waybar](https://github.com/Alexays/Waybar).
 - Show a human summary of the current ongoing events.
 - Show a human summary of upcoming events from your calendars.
 - Show a summary of all the events scheduled for today.
+- Export all the events scheduled for today as an iCalendar file.
 
 ## Setting up calcal
 
@@ -52,6 +53,14 @@ And, when you run the following command it should output a summary of the ongoin
 
 ```
 calcal summary
+```
+
+## Exporting events
+
+You can export today's events as an iCalendar file. If you leave out `--output`, it is written to the standard output.
+
+```
+calcal export --output today.ics
 ```
 
 ## Setting up Waybar
